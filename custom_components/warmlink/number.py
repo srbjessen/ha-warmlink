@@ -51,6 +51,18 @@ P01_CODE = "P01"
 R04_CODE = "R04"
 R05_CODE = "R05"
 
+# Z06/Z07 = the multi-zone TARGET WATER TEMPERATURES (only present on units wired
+# for zones): Z06 = Zone 1 heat target WT, Z07 = Zone 2 mix (3-way mixing-valve)
+# target WT. Exposed writable (issue #46) so a tariff-aware automation can boost
+# the floor's water target during cheap hours. Unlike every other number here,
+# their min/max are NOT hard-coded: the device reports a valid range per code
+# (``rangeStart``/``rangeEnd``) that DIFFERS by hydraulic setup — seen Z06 15-60 /
+# Z07 15-40 on one unit, Z06 15-45 / Z07 15-55 on another — so a hard-coded band
+# would be wrong for someone. The entities read the device's own range as their
+# bounds and only fall back to a wide guard when it is missing/malformed.
+Z06_CODE = "Z06"
+Z07_CODE = "Z07"
+
 # C-group = compressor-frequency settings (the app's technician-code-66 page).
 # ALL are HARD-CLAMPED to 30-90 Hz (Søren 2026-10-04: "30Hz er minimum, 90Hz er
 # maksimum. uanset hvad") — the compressor's safe operating band. The device may
@@ -94,11 +106,30 @@ async def async_setup_entry(hass, entry, async_add_entities):
         WarmlinkCompFreqNumber(coordinator, entry, code, name, uid)
         for code, name, uid in COMP_FREQ_SPECS
     ]
+
+    # Zone target-water-temperature numbers (Z06/Z07) only exist on units wired
+    # for multi-zone. Mirror the sensor platform: create them only when the
+    # device actually reports the code, so single-zone users get no dead
+    # entities. Bounds come from the device's own range (see the classes).
+    present = {
+        item.get("code") for item in (coordinator.data or []) if item.get("code")
+    }
+    zone_added = []
+    if Z06_CODE in present:
+        entities.append(WarmlinkZone1HeatTargetNumber(coordinator, entry))
+        zone_added.append(Z06_CODE)
+    if Z07_CODE in present:
+        entities.append(WarmlinkZone2MixTargetNumber(coordinator, entry))
+        zone_added.append(Z07_CODE)
+
     async_add_entities(entities)
     LOGGER.info(
         "WarmLink: Added weather-comp offset + slope + P01 pump-mode + R04/R05 "
-        "heating-hysteresis + %d comp-freq (C-group, 30-90 Hz clamp) numbers",
+        "heating-hysteresis + %d comp-freq (C-group, 30-90 Hz clamp)%s numbers",
         len(COMP_FREQ_SPECS),
+        f" + zone-target ({', '.join(zone_added)}, device-range bounds)"
+        if zone_added
+        else "",
     )
 
 
@@ -339,6 +370,103 @@ class WarmlinkStandbyDiffHeatingNumber(_WarmlinkHeatingDiffNumber):
         """Initialize the R05 number."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{entry.entry_id}_r05_standby_diff_heating"
+
+
+class _WarmlinkZoneTargetNumber(_WarmlinkBaseNumber):
+    """Shared plumbing for the Z06/Z07 zone target-water-temperature numbers.
+
+    Unlike the other writable numbers, the min/max come from the DEVICE's own
+    reported range for the code (``rangeStart``/``rangeEnd``) rather than a
+    hard-coded band, so the bounds stay correct across different hydraulic
+    setups (issue #46). ``native_min_value``/``native_max_value`` are therefore
+    properties, not class constants. A wide fallback applies only if the device
+    does not report a usable (numeric) range — malformed values (e.g. a device
+    that reports ``"$1164"`` for a range end) are ignored in favour of it.
+    The outgoing value is clamped to the live device range as well, so neither a
+    slider nor an automation ``set_value`` can escape it.
+    """
+
+    _attr_icon = "mdi:thermometer-water"
+    _attr_native_unit_of_measurement = "°C"
+    _attr_native_step = 0.5
+    _fallback_min = 15.0
+    _fallback_max = 75.0
+
+    @staticmethod
+    def _to_float(v):
+        """Parse a device range bound to float, or None if missing/malformed."""
+        if v in (None, "", "null"):
+            return None
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    def _device_range(self):
+        """Return (min, max) from the device's reported range, else fallbacks."""
+        lo = hi = None
+        if self.coordinator.data:
+            for item in self.coordinator.data:
+                if item.get("code") == self._code:
+                    lo = self._to_float(item.get("rangeStart"))
+                    hi = self._to_float(item.get("rangeEnd"))
+                    break
+        lo = lo if lo is not None else self._fallback_min
+        hi = hi if hi is not None else self._fallback_max
+        # Guard against an inverted/degenerate range from the device.
+        if hi <= lo:
+            lo, hi = self._fallback_min, self._fallback_max
+        return lo, hi
+
+    @property
+    def native_min_value(self):
+        """Lower bound: the device's reported range start."""
+        return self._device_range()[0]
+
+    @property
+    def native_max_value(self):
+        """Upper bound: the device's reported range end."""
+        return self._device_range()[1]
+
+    def _format(self, value: float) -> str:
+        """One-decimal °C (device reports e.g. ``45.0``), clamped to live range."""
+        lo, hi = self._device_range()
+        v = max(lo, min(hi, value))
+        return f"{v:.1f}"
+
+
+class WarmlinkZone1HeatTargetNumber(_WarmlinkZoneTargetNumber):
+    """Writable Zone 1 heat target water temperature (``Z06``).
+
+    The target flow temperature for Zone 1's heating circuit. Created only when
+    the unit reports the code (multi-zone wiring); bounds come from the device.
+    """
+
+    _code = Z06_CODE
+    _attr_name = "Zone 1 Heat Target WT"
+
+    def __init__(self, coordinator, entry):
+        """Initialize the Z06 zone-1 target number."""
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{entry.entry_id}_z06_zone1_heat_target_wt"
+
+
+class WarmlinkZone2MixTargetNumber(_WarmlinkZoneTargetNumber):
+    """Writable Zone 2 mix target water temperature (``Z07``).
+
+    The target flow temperature behind Zone 2's 3-way mixing valve (typically
+    underfloor). This is the lever issue #46 asks for: boost the floor's water
+    target during cheap tariff hours. Created only when the unit reports the
+    code; bounds come from the device.
+    """
+
+    _code = Z07_CODE
+    _attr_name = "Zone 2 Mix Target WT"
+
+    def __init__(self, coordinator, entry):
+        """Initialize the Z07 zone-2 mix-target number."""
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{entry.entry_id}_z07_zone2_mix_target_wt"
 
 
 class WarmlinkCompFreqNumber(_WarmlinkBaseNumber):
