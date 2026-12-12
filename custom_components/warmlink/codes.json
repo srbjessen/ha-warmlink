@@ -333,6 +333,7 @@
   "Zone 1 Room Temp",
   "Zone 2 Room Temp",
   "Zone 2 Mixing Temp",
+  "Zone 2 Mixing Valve",
   "Zone 2 Water Target",
   "Zone 2 Cure Slope",
   "Zone 2 Curve Offset",

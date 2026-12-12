@@ -333,6 +333,7 @@
   "Zone 1 Room Temp": "mdi:home-thermometer",
   "Zone 2 Room Temp": "mdi:home-thermometer",
   "Zone 2 Mixing Temp": "mdi:thermometer-water",
+  "Zone 2 Mixing Valve": "mdi:valve",
   "Zone 2 Water Target": "mdi:thermometer-water",
   "Zone 2 Cure Slope": "mdi:chart-line",
   "Zone 2 Curve Offset": "mdi:chart-line",
