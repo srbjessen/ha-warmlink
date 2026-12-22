@@ -1,0 +1,48 @@
+{
+    "title": "WarmLink",
+    "config": {
+        "step": {
+            "user": {
+                "title": "WarmLink einrichten",
+                "data": {
+                    "username": "Benutzername",
+                    "password": "Passwort",
+                    "language": "Sprache",
+                    "device_code": "Gerätecode (nur für Mitglieder und geteilte Konten)"
+                },
+                "data_description": {
+                    "device_code": "Wenn dir das Gerät gehört, lass das Feld für die automatische Erkennung leer. Bei einem geteilten Konto oder als Mitglied gib den Gerätecode der Wärmepumpe ein. Du findest ihn in den Geräteinformationen der WarmLink-App."
+                }
+            },
+            "reauth_confirm": {
+                "title": "Erneut bei WarmLink anmelden",
+                "description": "Die WarmLink-Cloud hat das gespeicherte Passwort für {username} abgelehnt. Gib das aktuelle Passwort ein, um die Verbindung wiederherzustellen.",
+                "data": {
+                    "password": "Passwort"
+                }
+            },
+            "reconfigure": {
+                "title": "WarmLink neu konfigurieren",
+                "description": "Ändere das Konto oder den Gerätecode. Deine Entitäten und ihre IDs bleiben erhalten.",
+                "data": {
+                    "username": "Benutzername",
+                    "password": "Passwort",
+                    "language": "Sprache",
+                    "device_code": "Gerätecode (nur für Mitglieder und geteilte Konten)"
+                },
+                "data_description": {
+                    "device_code": "Wenn dir das Gerät gehört, lass das Feld für die automatische Erkennung leer. Bei einem geteilten Konto oder als Mitglied gib den Gerätecode der Wärmepumpe ein. Du findest ihn in den Geräteinformationen der WarmLink-App."
+                }
+            }
+        },
+        "error": {
+            "auth": "Anmeldung fehlgeschlagen. Prüfe deinen Benutzernamen und dein Passwort.",
+            "no_devices": "Für dieses Konto wurde kein Gerät gefunden. Gib bei einem geteilten Konto oder als Mitglied unten den Gerätecode ein.",
+            "device_not_found": "Für diesen Gerätecode wurden in deinem Konto keine Daten gefunden. Prüfe den Code in der WarmLink-App."
+        },
+        "abort": {
+            "reconfigure_successful": "Die Konfiguration wurde aktualisiert.",
+            "reauth_successful": "Die erneute Anmeldung war erfolgreich."
+        }
+    }
+}
